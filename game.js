@@ -70,6 +70,7 @@ function play(move) {
   game.moves.push(move);
   plan = plan && String(plan[0]) === String(move) ? plan.slice(1) : null;
   turn++;
+  clearGlow();
   if (to >= FOUNDATION) sound('foundation', state.piles[to].length);
   else sound(from === STOCK || to === STOCK ? 'flip' : 'place');
   store();
@@ -91,6 +92,7 @@ function undo() {
   state = replay(game.seed, game.moves);
   plan = null;
   turn++;
+  clearGlow();
   sound('flip');
   store();
   render();
@@ -230,7 +232,6 @@ let settleZ, drag = null;
 function render(animate = true) {
   if (!state) return;
   drag = null;
-  clearGlow();
   const h = cards[0].offsetHeight, u = h / 68;
   table.classList.toggle('still', !animate);
   state.piles.forEach((pile, i) => {
@@ -357,6 +358,7 @@ function show(view, dealing) {
   clearTimeout(timer);
   busy = false;
   turn++;
+  clearGlow();
   document.body.dataset.view = view;
   if (view === 'board') {
     dealing ? dealOut() : render(false);
