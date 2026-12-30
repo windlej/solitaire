@@ -10,6 +10,10 @@
   --back:repeating-linear-gradient(90deg,#ff7d6b 0 7px,#fff3df 7px 14px);--backedge:#fff;--btn:#0d3a4a;--btntext:#fff;--quiet:#fff;--panel:#fff}
 [data-t=lake]{--table:linear-gradient(#0c1f27,#1f5358 62%,#5b8b83);--bg:#0c1f27;--text:#eef5ee;--font:Outfit,system-ui,sans-serif;--face:#14262b;--red:#ff9788;--black:#eef5ee;--edge:#587b7b;--r:6;--slot:#eef5ee55;--glow:#ffe27a;
   --back:radial-gradient(circle at 50% 42%,#f4efd8 0 17%,#0000 18%),linear-gradient(#2b6769 68%,#173f45 0);--backedge:#8db3ab;--btn:#f4efd8;--btntext:#10262c;--quiet:#173f45;--panel:#10262cee}
+[data-t=snow]{--table:linear-gradient(#7fc4ef,#d9effb 66%);--bg:#7fc4ef;--text:#12304a;--font:Fredoka,"Arial Rounded MT Bold",sans-serif;--face:#fff;--red:#d3243f;--black:#16324a;--edge:#c9dfee;--r:8;--slot:#ffffffd9;--glow:#ff7a00;
+  --back:repeating-linear-gradient(90deg,#3a0a1466 0 6px,#0000 6px 12px),repeating-linear-gradient(#3a0a1466 0 6px,#0000 6px 12px),#cf2f45;--backedge:#fff;--btn:#1d4e7a;--btntext:#fff;--quiet:#fff;--panel:#fff}
+[data-t=frost]{--table:linear-gradient(#0a1230,#1c3468 60%,#3d5c97);--bg:#0a1230;--text:#eaf3ff;--font:Outfit,system-ui,sans-serif;--face:#f4f9ff;--red:#c4203f;--black:#14244a;--edge:#a9c1e6;--r:6;--slot:#eaf3ff66;--glow:#ffd24a;
+  --back:radial-gradient(circle,#0000 34%,#3566b0 36%),linear-gradient(90deg,#0000 46%,#eaf6ff 46% 54%,#0000 54%),linear-gradient(30deg,#0000 47%,#eaf6ff 47% 53%,#0000 53%),linear-gradient(-30deg,#0000 47%,#eaf6ff 47% 53%,#0000 53%),#3566b0;--backedge:#dcebff;--btn:#eaf3ff;--btntext:#12224a;--quiet:#1c3160;--panel:#0d1a3cee}
 
 *{box-sizing:border-box;min-width:0}
 /* --u is one unit of a 375-unit-wide board, limited by height so everything fits */
@@ -26,6 +30,9 @@ button:focus-visible{outline:3px solid var(--glow);outline-offset:2px}
 .scene path{vector-effect:non-scaling-stroke}
 .scene svg[preserveAspectRatio$=meet] path{vector-effect:none}
 .hero{transition:transform .4s}
+.snow{--s:calc(var(--u)*220);position:absolute;inset:calc(var(--s)*-1) 0 0;background:radial-gradient(circle at 18% 22%,#fff 1.3%,#0000 1.7%),radial-gradient(circle at 64% 12%,#fff .9%,#0000 1.3%),radial-gradient(circle at 42% 58%,#fff 1.1%,#0000 1.5%),radial-gradient(circle at 86% 74%,#fff 1.3%,#0000 1.7%),radial-gradient(circle at 12% 88%,#fff .9%,#0000 1.3%);background-size:var(--s) var(--s);animation:snow 13s linear infinite}
+.snow.far{--s:calc(var(--u)*130);opacity:.6;animation-duration:17s}
+@keyframes snow{to{transform:translateY(var(--s))}}
 [data-view=menu] .hero{transform:translateY(var(--up))}
 
 #ui{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;padding:max(8px,env(safe-area-inset-top)) env(safe-area-inset-right) max(calc(var(--u)*14),env(safe-area-inset-bottom)) env(safe-area-inset-left)}
@@ -33,7 +40,9 @@ button:focus-visible{outline:3px solid var(--glow);outline-offset:2px}
 #ui>*{width:min(100%,var(--u)*375)}
 .bar{display:flex;align-items:center;justify-content:space-between;padding:0 calc(var(--u)*8) calc(var(--u)*8)}
 [data-view=menu] .bar{justify-content:end}
-#time{font-variant-numeric:tabular-nums lining-nums}
+body:not([data-run]) .run,[data-run] .normal{display:none}
+.status{display:grid;justify-items:center;text-align:center}
+#time,#chips{font-variant-numeric:tabular-nums lining-nums}
 .icon{width:max(44px,var(--u)*44);height:max(44px,var(--u)*44);display:grid;place-items:center}
 .icon svg,.tools svg{width:calc(var(--u)*24);height:calc(var(--u)*24);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 [aria-pressed=true]>svg>.off,[aria-pressed=false]>svg>.on{display:none}
@@ -68,18 +77,19 @@ button:focus-visible{outline:3px solid var(--glow);outline-offset:2px}
 
 .menu{flex:1;min-height:0;display:flex;flex-direction:column;padding:0 calc(var(--u)*24) calc(var(--u)*6)}
 .title{text-align:center;margin-top:calc(var(--u)*34)}
-h1{font-size:calc(var(--u)*56);line-height:1;letter-spacing:-.03em;font-weight:700;margin:0}
-[data-t=pool] h1,[data-t=lake] h1{font-weight:600}
-#stats{margin:calc(var(--u)*12) 0 0;font-size:max(13px,var(--u)*15)}
-.menu .go{margin-top:auto}
+h1{font-size:calc(var(--u)*56);line-height:1;letter-spacing:-.03em;font-weight:600;margin:0}
+[data-t=card] h1{font-weight:700}
+#stats{text-wrap:balance;margin:calc(var(--u)*12) 0 0;font-size:max(13px,var(--u)*15)}
+.menu .go{margin-top:auto;grid-template-columns:1fr 1fr}
+#continue,#new-game{grid-column:1/-1}
 .go{display:grid;gap:calc(var(--u)*10)}
 .go button{min-height:max(44px,var(--u)*54);border-radius:calc(var(--u)*(var(--r)*2 + 4));font-size:calc(var(--u)*18);background:var(--quiet)}
 .go button:not([hidden]):first-child,#continue[hidden]+button{background:var(--btn);color:var(--btntext)}
-.pick{background:var(--panel);margin-top:calc(var(--u)*18);border-radius:calc(var(--u)*18);padding:calc(var(--u)*12);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:calc(var(--u)*8)}
-.pick button{font-size:max(12px,var(--u)*13);display:grid;gap:calc(var(--u)*6);justify-items:center;padding:calc(var(--u)*5);border-radius:calc(var(--u)*12);border:2px solid #0000}
+.pick{background:var(--panel);margin-top:calc(var(--u)*18);border-radius:calc(var(--u)*18);padding:calc(var(--u)*12);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:calc(var(--u)*4)}
+.pick button{font-size:max(12px,var(--u)*13);display:grid;gap:calc(var(--u)*6);justify-items:center;align-content:start;padding:calc(var(--u)*4) calc(var(--u)*2);border-radius:calc(var(--u)*12);border:2px solid #0000}
 .pick [aria-pressed=true]{border-color:currentColor}
-.pick i{width:100%;height:calc(var(--u)*58);border-radius:calc(var(--u)*8);background:var(--table);display:flex;justify-content:center;align-items:center;gap:calc(var(--u)*4)}
-.pick u{width:calc(var(--u)*25);height:calc(var(--u)*36);border-radius:calc(var(--u)*var(--r)*.6);background:var(--face);border:1px solid var(--edge);display:grid;place-items:center}
+.pick i{width:100%;height:calc(var(--u)*44);border-radius:calc(var(--u)*8);background:var(--table);display:flex;justify-content:center;align-items:center;gap:calc(var(--u)*3)}
+.pick u{width:calc(var(--u)*20);height:calc(var(--u)*29);border-radius:calc(var(--u)*var(--r)*.6);background:var(--face);border:1px solid var(--edge);display:grid;place-items:center}
 .pick u+u{background:var(--back);border:calc(var(--u)*1.5) solid var(--backedge)}
 .pick u svg{width:60%;height:60%;fill:var(--red)}
 

@@ -1,6 +1,6 @@
 // Run with: node test.js
 import assert from 'node:assert/strict';
-import { STOCK, WASTE, FOUNDATION, deal, legal, apply, replay, won, allFaceUp, bestMove, finishMove, usefulMove, drawMove } from './rules.js';
+import { STOCK, WASTE, FOUNDATION, deal, legal, apply, replay, won, allFaceUp, bestMove, finishMove, usefulMove, drawMove, CHIPS, COST, ante, home } from './rules.js';
 import { solve, wand, wandMoves } from './solver.js';
 import deals from './deals.js';
 
@@ -122,5 +122,14 @@ for (const seed of deals.slice(0, 40)) {
   assert(allFaceUp(g) || won(g));
   for (let i = 0; i < 1500 && !won(g); i++) apply(g, finishMove(g));
   assert(won(g));
+}
+// Run: winning every deal without buying help lasts eight deals, and only foundation cards pay
+{
+  let chips = CHIPS, deals = 0;
+  while (chips >= ante(deals)) chips += 52 - ante(deals++);
+  assert.equal(deals, 8);
+  assert.equal(home(deal(1)), 0);
+  assert.equal(home(back), 3);
+  assert(Object.values(COST).every(c => c > 0 && c < CHIPS - ante(0)), 'help is affordable on the first deal');
 }
 console.log(`All tests passed. ${deals.length + random} winning lines replayed through the rules.`);

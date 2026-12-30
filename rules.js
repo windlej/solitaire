@@ -64,6 +64,11 @@ export function replay(seed, moves) {
   return state;
 }
 
+// Run mode: each deal costs an ante, help costs chips, and every card home pays one chip when the deal ends.
+export const CHIPS = 100, COST = { undo: 2, hint: 5, wand: 15 };
+export const ante = dealsPlayed => 20 + 10 * dealsPlayed;
+export const home = ({ piles }) => piles.slice(FOUNDATION).reduce((n, p) => n + p.length, 0);
+
 export const won = ({ piles }) => piles.slice(FOUNDATION).every(p => p.length === 13);
 export const allFaceUp = ({ piles, down }) => !piles[STOCK].length && down.every(d => !d);
 

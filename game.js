@@ -1,5 +1,6 @@
 import {
   STOCK, WASTE, FOUNDATION, rank, suit, red, deal, legal, apply, replay, won, allFaceUp, bestMove, finishMove, usefulMove, drawMove,
+  CHIPS, COST, ante, home,
 } from './rules.js';
 import { wandMoves } from './solver.js';
 import deals from './deals.js';
@@ -12,7 +13,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const table = $('table');
 
 // ---- Saved data ----
-const save = { theme: 'card', sound: true, stats: { wins: 0, best: 0, streak: 0, lastDaily: 0 }, game: null };
+const save = { theme: 'card', sound: true, stats: { wins: 0, best: 0, streak: 0, lastDaily: 0 }, game: null, run: null, inRun: false };
 try { Object.assign(save, JSON.parse(localStorage.getItem('solitaire'))); } catch { /* damaged or blocked storage: start clean */ }
 const store = () => { try { localStorage.setItem('solitaire', JSON.stringify(save)); } catch { /* storage blocked or full: keep playing */ } };
 
@@ -26,6 +27,7 @@ let timer;
 
 const sound = (name, arg) => { if (save.sound) playSound(name, arg); };
 const idle = () => !busy && !won(state);
+const slot = () => game.run ? save.run : save; // where the current game is saved: a run keeps its own beside the normal one
 
 // ---- Worker ----
 let worker, jobs = 0;
@@ -46,22 +48,75 @@ let ready = null;
 const prepare = async () => { const r = await ask('deal'); if (r.plan) ready = r; };
 
 function start(d) {
-  game = save.game = { seed: d.seed, moves: [], time: 0, daily: d.daily };
+  game = { seed: d.seed, moves: [], time: 0, daily: d.daily, run: d.run };
+  slot().game = game;
   state = deal(d.seed);
   plan = d.plan ?? null;
   store();
   show('board', true);
   sound('flip');
 }
-function freshDeal() {
-  start(ready ?? { seed: deals[Math.random() * deals.length | 0] });
+function freshDeal(run) {
+  start({ ...ready ?? { seed: deals[Math.random() * deals.length | 0] }, run });
   ready = null;
   prepare();
 }
-const restart = () => start({ seed: game.seed, daily: game.daily });
+
+// Puts a saved game back on the table, from save or save.run.
+function resume(from) {
+  if (from?.game && from.game !== game) {
+    try { state = replay(from.game.seed, from.game.moves); } catch { state = null; }
+    plan = null;
+    game = from.game = state && from.game;
+  }
+  show(from?.game ? 'board' : 'menu');
+}
 
 // Days since 1970 on the player's own calendar, so a date means the same deal everywhere.
 const today = () => { const d = new Date(); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5; };
+
+// ---- Run ----
+const chips = n => `${n} ${n === 1 ? 'chip' : 'chips'}`;
+const runOver = () => !save.run || !save.run.game && save.run.chips < ante(save.run.deal);
+let hinted; // the turn whose hint is already paid for
+const canPay = tool => !game.run || save.run.chips >= COST[tool] || tool === 'hint' && hinted === turn;
+function pay(tool) {
+  if (!game.run || tool === 'hint' && hinted === turn) return;
+  if (tool === 'hint') hinted = turn;
+  save.run.chips -= COST[tool];
+  store();
+  showChips();
+}
+
+function runDeal() {
+  save.run.chips -= ante(save.run.deal++);
+  freshDeal(true);
+}
+function newRun() {
+  save.run = { chips: CHIPS, deal: 0, won: 0, game: null };
+  runDeal();
+}
+function cashOut() {
+  save.run.chips += home(state);
+  save.run.game = null;
+  store();
+}
+
+// Between deals: buy the next one, or find out the run is over.
+function runSheet(text = '') {
+  const { run, stats } = save, cost = ante(run.deal), menu = ['Main menu'];
+  show('menu');
+  if (runOver()) sheet(`${text}You have ${chips(run.chips)} and the next deal costs ${cost}. You’re bust!\nDeals won: ${run.won} · Best run: ${stats.bestRun ?? 0}`, [['New run', newRun], menu]);
+  else sheet(`${text}You have ${chips(run.chips)}. The next deal costs ${cost}.`, [['Deal me in', runDeal], menu]);
+}
+const giveUpSheet = () => sheet(`Give up this deal? You collect ${chips(home(state))} for the cards on the foundations.`, [
+  ['Give up', () => { const n = home(state); cashOut(); runSheet(`You collected ${chips(n)}.\n`); }], ['Keep playing']]);
+
+$('run').onclick = () => {
+  if (!runOver()) return save.run.game ? resume(save.run) : runSheet();
+  sheet(`You start with ${chips(CHIPS)}. The first deal costs ${ante(0)}, and each one after costs ${ante(1) - ante(0)} more.\nEvery card on the foundations pays 1 chip when the deal ends. Undo, hints and the wand cost chips.\nIf you can’t pay for the next deal, you’re bust.`,
+    [['Deal me in', newRun], ['Cancel']]);
+};
 
 // ---- Moves ----
 function play(move) {
@@ -81,13 +136,14 @@ function play(move) {
 
 function settle() {
   clearTimeout(timer);
-  if (won(state)) return save.game && win();
+  if (won(state)) return slot().game && win();
   busy = allFaceUp(state);
   if (busy) timer = setTimeout(() => play(finishMove(state)), 110);
 }
 
 function undo() {
-  if (!idle() || !game.moves.length) return;
+  if (!idle() || !game.moves.length || !canPay('undo')) return;
+  pay('undo');
   game.moves.pop();
   state = replay(game.seed, game.moves);
   plan = null;
@@ -108,13 +164,17 @@ async function think(button, job) {
 }
 
 async function hint() {
-  if (!idle()) return;
+  if (!idle() || !canPay('hint')) return;
   if (!plan) {
     const answer = await think($('hint'), 'hint');
     if (!answer) return;
     plan = answer.plan ?? null;
-    if (answer.result === 'lost') return stuck('This game can’t be won from here.');
+    if (answer.result === 'lost') {
+      pay('hint');
+      return stuck('This game can’t be won from here.');
+    }
   }
+  if (plan) pay('hint'); // without a plan the hint is only a guess, so it is free
   const move = plan?.[0] ?? usefulMove(state);
   if (!move) return stuck('There are no moves left.');
   const [from, to, n] = move;
@@ -125,12 +185,16 @@ async function hint() {
   say(from === STOCK ? 'Hint: draw a card.' : to === STOCK ? 'Hint: turn the stock over.'
     : `Hint: move the ${name(state.piles[from].at(-n))} to ${to >= FOUNDATION ? 'its foundation' : target === undefined ? 'the empty column' : 'the ' + name(target)}.`);
 }
-const stuck = text => sheet(text, [['Undo last move', undo], ['Keep playing']]);
+const stuck = text => sheet(text, [
+  ...canPay('undo') ? [[game.run ? `Undo last move (${chips(COST.undo)})` : 'Undo last move', undo]] : [],
+  ...game.run ? [['Give up this deal', giveUpSheet]] : [],
+  ['Keep playing']]);
 
 async function wand() {
-  if (!idle() || state.wandUsed || !wandMoves(state).length) return;
+  if (!idle() || state.wandUsed || !wandMoves(state).length || !canPay('wand')) return;
   const answer = await think($('wand'), 'wand');
   if (!answer) return;
+  pay('wand');
   play(answer.move ?? wandMoves(state)[0]);
   plan = answer.plan ?? null;
 }
@@ -139,7 +203,10 @@ async function wand() {
 async function win() {
   const { stats } = save;
   busy = true;
-  save.game = null;
+  if (game.run) {
+    cashOut();
+    stats.bestRun = Math.max(stats.bestRun ?? 0, ++save.run.won);
+  } else save.game = null;
   stats.wins++;
   const best = !stats.best || game.time < stats.best;
   if (best) stats.best = game.time;
@@ -152,6 +219,7 @@ async function win() {
   const now = turn;
   await celebrate();
   if (now !== turn) return;
+  if (game.run) return runSheet(`You won in ${clock(game.time)} and collected ${chips(home(state))}!\n`);
   busy = false;
   render(false);
   sheet(`You won in ${clock(game.time)}!\n${best ? 'That’s your best time.' : `Your best is ${clock(stats.best)}.`}${game.daily ? `\nDaily streak: ${stats.streak}` : ''}`,
@@ -258,10 +326,17 @@ function render(animate = true) {
   settleZ = setTimeout(() => cards.forEach((el, c) => { el.style.zIndex = place[c].z; }), 240);
   slots[STOCK].tabIndex = state.piles[STOCK].length ? -1 : 0;
   slots[STOCK].firstChild.style.visibility = state.piles[WASTE].length ? '' : 'hidden';
-  $('undo').ariaDisabled = !game.moves.length || won(state);
-  $('wand').ariaDisabled = state.wandUsed || !wandMoves(state).length;
+  document.body.toggleAttribute('data-run', !!game.run);
+  showChips();
   $('time').textContent = clock(game.time);
   if (!animate) { table.offsetWidth; table.classList.remove('still'); }
+}
+
+function showChips() {
+  $('undo').ariaDisabled = !game.moves.length || won(state) || !canPay('undo');
+  $('hint').ariaDisabled = !canPay('hint');
+  $('wand').ariaDisabled = state.wandUsed || !wandMoves(state).length || !canPay('wand');
+  if (game.run) $('chips').textContent = `${chips(save.run.chips)} · ${home(state)} on the table`;
 }
 
 function dealOut() {
@@ -361,13 +436,15 @@ function show(view, dealing) {
   clearGlow();
   document.body.dataset.view = view;
   if (view === 'board') {
+    save.inRun = !!game.run;
     dealing ? dealOut() : render(false);
     settle();
   } else {
-    const { wins, best, streak, lastDaily } = save.stats;
+    const { wins, best, streak, lastDaily, bestRun } = save.stats;
     $('continue').hidden = !save.game;
+    $('run').textContent = runOver() ? 'Start a run' : 'Continue run';
     $('daily').textContent = lastDaily === today() ? 'Daily deal (won today)' : 'Daily deal';
-    $('stats').textContent = wins ? `${wins} ${wins === 1 ? 'win' : 'wins'} · Best ${clock(best)} · Daily streak ${lastDaily >= today() - 1 ? streak : 0}` : 'Every deal can be won';
+    $('stats').textContent = wins ? `${wins} ${wins === 1 ? 'win' : 'wins'} · Best ${clock(best)} · Daily streak ${lastDaily >= today() - 1 ? streak : 0}${bestRun ? ` · Best run ${bestRun}` : ''}` : 'Every deal can be won';
   }
 }
 
@@ -383,17 +460,18 @@ function sheet(text, options) {
 }
 $('sheet').onclick = e => { if (e.target === $('sheet')) $('sheet').close(); };
 
-const newSheet = () => sheet('Start a new game?', [['Fresh deal', freshDeal], ['Restart this one', restart], ['Cancel']]);
-$('new').onclick = () => { if (!busy) newSheet(); };
+const newSheet = ({ seed, daily }) => sheet('Start a new game?', [['Fresh deal', freshDeal], ['Restart this one', () => start({ seed, daily })], ['Cancel']]);
+$('new').onclick = () => { if (!busy) game.run ? giveUpSheet() : newSheet(game); };
+for (const tool in COST) $(tool).querySelector('.run').textContent = ` · ${COST[tool]}`;
 $('undo').onclick = undo;
 $('hint').onclick = hint;
 $('wand').onclick = wand;
 $('to-menu').onclick = () => show('menu');
-$('continue').onclick = () => show('board');
-$('new-game').onclick = () => save.game?.moves.length ? newSheet() : freshDeal();
+$('continue').onclick = () => resume(save);
+$('new-game').onclick = () => save.game?.moves.length ? newSheet(save.game) : freshDeal();
 $('daily').onclick = () => {
   const day = today(), begin = () => start({ seed: deals[day % deals.length], daily: day });
-  if (save.game?.daily === day) show('board');
+  if (save.game?.daily === day) resume(save);
   else if (save.game?.moves.length) sheet('Start the daily deal? It replaces the game you have going.', [['Start daily deal', begin], ['Cancel']]);
   else begin();
 };
@@ -422,7 +500,5 @@ new ResizeObserver(() => { if (!busy) render(false); }).observe(table);
 // ---- Begin ----
 setTheme(save.theme);
 setSound();
-try { state = replay(save.game.seed, save.game.moves); } catch { /* no saved game, or a damaged one */ }
-game = save.game = state && save.game;
-show(state ? 'board' : 'menu');
+resume(save.inRun ? save.run : save);
 prepare();
